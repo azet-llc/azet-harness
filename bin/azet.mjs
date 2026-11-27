@@ -2,6 +2,7 @@
 // azet: the AZET harness. DeepSeek Harness engine + dsh-TUI terminal UI, on AZET AI API.
 // It keeps everything in ~/.config/azet/harness and never touches ~/.dsh or other tools' settings.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -41,12 +42,18 @@ async function models(key) {
   return [{ id: DEFAULT_MODEL, contextWindow: 1048576, maxTokens: 16384, input: ['text'] }]
 }
 
+const locale = process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'en'
+const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale.replace(/[._].*$/, '').replace('_', '-')) || 'English'
+const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese.`
+
 export function patchRows(list, model = DEFAULT_MODEL) {
   const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
   const pick = rows.some((m) => m.id === model) ? model : rows[0].id
   return [
     { id: 'llm-pi-ai', config: { providers: { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } } } },
     { id: 'agent-default-model', config: { provider: 'azet', model: pick } },
+    // one persona for the UI and for `azet -p` (the headless profile ignores the TUI's own persona)
+    { id: 'system-prompt', config: { personaPrefix: PERSONA } },
     // the session log goes to no model vendor
     { id: 'session-log-deepseek', disabled: true },
   ]
@@ -57,14 +64,16 @@ const BIN_PATH = `${path.join(ROOT, 'node_modules', '.bin')}${path.delimiter}${p
 
 // The profile runs our AZET build of the TUI (dist/azet-tui.tgz), not the npm one.
 function ensureTui(home) {
-  const marker = path.join(home, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui', 'lib', 'types', 'utils', 'paths.js')
-  try { if (fs.readFileSync(marker, 'utf8').includes('AZET_TUI_DATA_DIR')) return } catch {}
   const tgz = path.join(ROOT, 'dist', 'azet-tui.tgz')
-  process.stderr.write('azet: setting up the AZET terminal UI (first run) ...\n')
+  const sum = createHash('sha256').update(fs.readFileSync(tgz)).digest('hex')
+  const stamp = path.join(home, 'tui.sha256')
+  try { if (fs.readFileSync(stamp, 'utf8') === sum) return } catch {}
+  process.stderr.write('azet: setting up the AZET terminal UI ...\n')
   const r = spawnSync(path.join(ROOT, 'node_modules', '.bin', 'dsh'), ['plugin', '--profile', 'dsh-tui', 'add', '-w', `file:${tgz}`], {
     stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', PATH: BIN_PATH },
   })
   if (r.status !== 0) { process.stderr.write('azet: could not set up the terminal UI\n'); process.exit(1) }
+  fs.writeFileSync(stamp, sum)
 }
 
 async function main() {
@@ -77,7 +86,10 @@ async function main() {
   const seen = path.join(ui, 'onboarding.json')
   if (!fs.existsSync(seen)) fs.writeFileSync(seen, JSON.stringify({ completed: true, version: 1 }))
   const patch = path.join(HOME, 'azet.patch.yml')
-  fs.writeFileSync(patch, JSON.stringify(patchRows(await models(key)), null, 1)) // JSON is YAML
+  // JSON is YAML. Rewrite only on change: running sessions hot-reload when the overlay file changes
+  const doc = JSON.stringify(patchRows(await models(key)), null, 1)
+  let old = ''; try { old = fs.readFileSync(patch, 'utf8') } catch {}
+  if (old !== doc) fs.writeFileSync(patch, doc)
   const pkg = path.dirname(new URL(import.meta.resolve('@deepseek-harness-tui/dsh-tui')).pathname)
   const tui = path.join(pkg.slice(0, pkg.lastIndexOf(`${path.sep}lib${path.sep}`)), 'bin', 'dsh-tui.js')
   const args = process.argv.slice(2)
@@ -96,7 +108,10 @@ async function main() {
       AZET_TUI_DATA_DIR: ui,
       // our pinned engine first, not whatever `dsh` is on PATH
       PATH: BIN_PATH,
-      DSH_TUI_PERSONA: process.env.DSH_TUI_PERSONA || 'You are AZET, a coding agent.',
+      // the TUI only speaks zh/en and defaults to zh: AZET shows English
+      DSH_TUI_LANG: process.env.DSH_TUI_LANG || (/^zh/i.test(locale) ? 'zh' : 'en'),
+      DSH_TUI_PERSONA: PERSONA,
+      AZET_VERSION: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version,
     },
   })
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {})
