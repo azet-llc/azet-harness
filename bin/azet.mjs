@@ -47,7 +47,7 @@ const envLocale = (process.env.LC_ALL || process.env.LANG || '').replace(/[.@].*
 const locale = envLocale && !/^(C|POSIX)$/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale || 'en'
 let language = 'English'
 try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) || language } catch {}
-const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese.`
+const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese. There is no web_search tool: to search the web, web_fetch https://www.bing.com/search?format=rss&q=<words> and open the result links you need.`
 
 export function patchRows(list, model = DEFAULT_MODEL) {
   const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
@@ -62,6 +62,10 @@ export function patchRows(list, model = DEFAULT_MODEL) {
     { id: 'session-telemetry-otel', disabled: true },
     { id: 'llm-deepseek', disabled: true },
     { id: 'llm-deepseek-account', disabled: true },
+    // ~/.config/azet/policy.json allow/deny, as in azet 0.9
+    { insert: [{ id: 'azet-policy', name: path.join(ROOT, 'plugins', 'policy.mjs') }] },
+    // web_search is DeepSeek's paid search (its own key, its servers): off; web_fetch stays
+    { id: 'tool-web', config: { search: false, fetch: true, searchTimeoutMs: 60000 } },
   ]
 }
 
