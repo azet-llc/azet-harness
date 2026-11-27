@@ -10,7 +10,18 @@ curl -fsSL https://raw.githubusercontent.com/azet-llc/azet-harness/main/install.
 azet                         # the terminal UI
 azet -p "fix the failing test"   # one task, no UI
 azet --resume                # pick up the last session
+azet acp                     # ACP on stdio: what AZET Desktop chats run
 ```
+
+Permissions, the same words as azet 0.9 (Pi): it runs without asking by default.
+
+```sh
+azet --ask          # or AZET_PERMISSION=guard: writes stay in the folder, the rest asks first
+azet --sandbox      # or AZET_SANDBOX=1: same sandbox
+azet --read-only    # or AZET_PERMISSION=read-only: reads and searches only
+```
+
+In the UI, `/permission` or Shift+Tab switches the mode and the choice is remembered.
 
 The first run needs no key: it takes a free trial credit from AZET AI. Add credit at https://api.azet.io/#credits.
 
@@ -27,7 +38,8 @@ azet (bin/azet.mjs)          launcher: key, model catalog, profile overlay
 - **Engine**: [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), pinned to a validated release (`0.2.1-rc.5`).
 - **Terminal UI**: an AZET build of [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI). It can also run the Codex and Claude Code kernels (`/codex`, `/claude`).
 - **Models**: the live AZET AI catalog (DeepSeek, Qwen, GLM, Kimi, AZET's own) is written into a profile overlay on every start; offline, the last copy is used.
-- **Privacy**: the DeepSeek session-log upload row is disabled and harness telemetry is off. Everything lives in `~/.config/azet/harness`; nothing is written to `~/.dsh` or `~/.dsh-tui`.
+- **AZET Desktop**: `azet acp` serves its chats, on AZET AI. Diagnostics go to `~/.config/azet/harness/acp.log`.
+- **Privacy**: every model request goes to AZET AI only. The DeepSeek session-log upload, the telemetry exporter and DeepSeek's own API and account connections are switched off. Everything lives in `~/.config/azet/harness`; nothing is written to `~/.dsh` or `~/.dsh-tui`.
 
 This repository publishes the launcher and the structure. The AZET terminal UI build ships as a download with each release.
 

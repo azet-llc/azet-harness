@@ -65,7 +65,16 @@ export function patchRows(list, model = DEFAULT_MODEL) {
   ]
 }
 
-const ROOT = path.dirname(path.dirname(fs.realpathSync(process.argv[1])))
+// Pi azet's permission words → the engine's presets. Pi's default runs commands without asking (full-access).
+const MODES = { 'full-access': 'danger-full-access', guard: 'workspace-write', sandbox: 'workspace-write', 'read-only': 'read-only' }
+const FLAGS = { '--ask': 'guard', '--sandbox': 'sandbox', '--read-only': 'read-only', '--full-access': 'full-access' }
+export function permission(args, env = process.env) {
+  let word = env.AZET_PERMISSION || (env.AZET_SANDBOX === '1' ? 'sandbox' : '')
+  const rest = args.filter((a) => (FLAGS[a] ? ((word = FLAGS[a]), false) : true))
+  return { rest, mode: env.DSH_PERMISSION_MODE || MODES[word] || '' }
+}
+
+const ROOT = path.dirname(path.dirname(new URL(import.meta.url).pathname))
 const BIN_PATH = `${path.join(ROOT, 'node_modules', '.bin')}${path.delimiter}${process.env.PATH}`
 
 // The profile runs our AZET build of the TUI (dist/azet-tui.tgz), not the npm one.
@@ -83,7 +92,7 @@ function ensureTui(home) {
 }
 
 async function main() {
-  const args = process.argv.slice(2)
+  const { rest: args, mode } = permission(process.argv.slice(2))
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
   // answered before any network or setup: AZET Desktop checks it before each chat
   if (['-v', '-V', '--version'].includes(args[0])) { process.stdout.write(`azet ${version}\n`); return }
@@ -95,6 +104,9 @@ async function main() {
   fs.mkdirSync(ui, { recursive: true })
   const seen = path.join(ui, 'onboarding.json')
   if (!fs.existsSync(seen)) fs.writeFileSync(seen, JSON.stringify({ completed: true, version: 1 }))
+  // like Pi azet, the UI starts in full access; /permission or Shift+Tab changes it and the choice is remembered
+  const pref = path.join(ui, 'permission.json')
+  if (!fs.existsSync(pref)) fs.writeFileSync(pref, JSON.stringify({ permission: 'danger-full-access' }))
   const patch = path.join(HOME, 'azet.patch.yml')
   // JSON is YAML. Rewrite only on change: running sessions hot-reload when the overlay file changes
   const doc = JSON.stringify(patchRows(await models(key)), null, 1)
@@ -125,6 +137,8 @@ async function main() {
       AZET_API_KEY: key,
       DSH_HOME: home,
       DSH_TELEMETRY_DISABLED: '1',
+      // a flag or AZET_PERMISSION pins the mode; `azet -p` has nobody to ask, so it runs in full access like Pi's
+      ...(mode || once ? { DSH_PERMISSION_MODE: mode || 'danger-full-access' } : {}),
       AZET_TUI_DATA_DIR: ui,
       // our pinned engine first, not whatever `dsh` is on PATH
       PATH: BIN_PATH,
@@ -138,4 +152,4 @@ async function main() {
   child.on('exit', (code, sig) => process.exit(sig ? 1 : code ?? 0))
 }
 
-if (import.meta.url === `file://${fs.realpathSync(process.argv[1])}`) main()
+if (process.argv[1] && import.meta.url === `file://${fs.realpathSync(process.argv[1])}`) main()
