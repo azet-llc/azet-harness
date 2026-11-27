@@ -54,8 +54,11 @@ export function patchRows(list, model = DEFAULT_MODEL) {
     { id: 'agent-default-model', config: { provider: 'azet', model: pick } },
     // one persona for the UI and for `azet -p` (the headless profile ignores the TUI's own persona)
     { id: 'system-prompt', config: { personaPrefix: PERSONA } },
-    // the session log goes to no model vendor
+    // the session log, telemetry and DeepSeek's direct endpoints get nothing: every request goes to AZET AI
     { id: 'session-log-deepseek', disabled: true },
+    { id: 'session-telemetry-otel', disabled: true },
+    { id: 'llm-deepseek', disabled: true },
+    { id: 'llm-deepseek-account', disabled: true },
   ]
 }
 
@@ -77,6 +80,10 @@ function ensureTui(home) {
 }
 
 async function main() {
+  const args = process.argv.slice(2)
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
+  // answered before any network or setup: AZET Desktop checks it before each chat
+  if (['-v', '-V', '--version'].includes(args[0])) { process.stdout.write(`azet ${version}\n`); return }
   const key = await apiKey()
   const home = process.env.DSH_HOME || HOME
   ensureTui(home)
@@ -90,15 +97,23 @@ async function main() {
   const doc = JSON.stringify(patchRows(await models(key)), null, 1)
   let old = ''; try { old = fs.readFileSync(patch, 'utf8') } catch {}
   if (old !== doc) fs.writeFileSync(patch, doc)
+  // ACP (AZET Desktop chats) starts on AZET AI too; its own overlay, as only the acp profile has that row
+  const acpPatch = path.join(HOME, 'acp.patch.yml')
+  const acpDoc = JSON.stringify([{ id: 'acp', config: { provider: 'azet', model: JSON.parse(doc)[1].config.model } }])
+  let oldAcp = ''; try { oldAcp = fs.readFileSync(acpPatch, 'utf8') } catch {}
+  if (oldAcp !== acpDoc) fs.writeFileSync(acpPatch, acpDoc)
   const pkg = path.dirname(new URL(import.meta.resolve('@deepseek-harness-tui/dsh-tui')).pathname)
   const tui = path.join(pkg.slice(0, pkg.lastIndexOf(`${path.sep}lib${path.sep}`)), 'bin', 'dsh-tui.js')
-  const args = process.argv.slice(2)
   // launcher commands (version, doctor …) take no profile overlay; the UI and `run` do
   const bare = ['version', 'help', '--help', '-h', 'doctor', 'safe', 'update', 'migrate', 'dsh', 'cli'].includes(args[0])
   // one-shot `run`/-p takes its overlay after the command; the UI takes it before
   const once = ['run', '-p', '--print'].includes(args[0])
   const argv = bare ? args : once ? [args[0], '--patch', patch, ...args.slice(1)] : ['--patch', patch, ...args]
-  const child = spawn(process.execPath, [tui, ...argv], {
+  // `azet acp`: ACP on stdio for AZET Desktop chats, straight on the engine (the TUI needs a terminal)
+  const [prog, progArgs] = args[0] === 'acp'
+    ? [path.join(ROOT, 'node_modules', '.bin', 'dsh'), ['--profile', 'acp', '--patch', patch, '--patch', acpPatch, ...args.slice(1)]]
+    : [process.execPath, [tui, ...argv]]
+  const child = spawn(prog, progArgs, {
     stdio: 'inherit',
     env: {
       ...process.env,
@@ -111,7 +126,7 @@ async function main() {
       // the TUI only speaks zh/en and defaults to zh: AZET shows English
       DSH_TUI_LANG: process.env.DSH_TUI_LANG || (/^zh/i.test(locale) ? 'zh' : 'en'),
       DSH_TUI_PERSONA: PERSONA,
-      AZET_VERSION: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version,
+      AZET_VERSION: version,
     },
   })
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {})
