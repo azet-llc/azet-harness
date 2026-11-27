@@ -42,8 +42,11 @@ async function models(key) {
   return [{ id: DEFAULT_MODEL, contextWindow: 1048576, maxTokens: 16384, input: ['text'] }]
 }
 
-const locale = process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || 'en'
-const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale.replace(/[._].*$/, '').replace('_', '-')) || 'English'
+// C/POSIX (GUI apps such as AZET Desktop start agents with LC_CTYPE=C.UTF-8) names no language: use the system's
+const envLocale = (process.env.LC_ALL || process.env.LANG || '').replace(/[.@].*$/, '').replace('_', '-')
+const locale = envLocale && !/^(C|POSIX)$/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale || 'en'
+let language = 'English'
+try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) || language } catch {}
 const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese.`
 
 export function patchRows(list, model = DEFAULT_MODEL) {
@@ -113,8 +116,10 @@ async function main() {
   const [prog, progArgs] = args[0] === 'acp'
     ? [path.join(ROOT, 'node_modules', '.bin', 'dsh'), ['--profile', 'acp', '--patch', patch, '--patch', acpPatch, ...args.slice(1)]]
     : [process.execPath, [tui, ...argv]]
+  // ACP keeps stdout for JSON-RPC frames; its diagnostics go to a log the person can send us
+  const stdio = args[0] === 'acp' ? ['inherit', 'inherit', fs.openSync(path.join(HOME, 'acp.log'), 'a')] : 'inherit'
   const child = spawn(prog, progArgs, {
-    stdio: 'inherit',
+    stdio,
     env: {
       ...process.env,
       AZET_API_KEY: key,
