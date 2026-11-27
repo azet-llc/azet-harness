@@ -12,3 +12,19 @@ test('Pi permission words and flags map to engine presets; flags are removed', (
   assert.deepEqual(permission(['--ask'], { DSH_PERMISSION_MODE: 'read-only' }), { rest: [], mode: 'read-only' })
   assert.deepEqual(permission([], { AZET_PERMISSION: 'bogus' }), { rest: [], mode: '' })
 })
+
+import { route, patchRows } from '../bin/azet.mjs'
+
+test('--provider/--model are taken off; after -- they are prompt text', () => {
+  assert.deepEqual(route(['--provider', 'anthropic', '--model=claude-haiku-4-5', '-p', 'hi'], {}), { provider: 'anthropic', model: 'claude-haiku-4-5', rest: ['-p', 'hi'] })
+  assert.deepEqual(route(['-p', '--', '--model', 'x'], {}).rest, ['-p', '--', '--model', 'x'])
+  assert.equal(route([], {}).provider, 'azet')
+  assert.equal(route(['--provider', 'openai'], {}).model, '')
+})
+
+test('another provider gets its own route and becomes the default; AZET AI stays listed', () => {
+  const rows = patchRows([{ id: 'deepseek-v4.1-flash' }], 'claude-haiku-4-5', 'anthropic')
+  assert.deepEqual(Object.keys(rows[0].config.providers), ['azet', 'anthropic'])
+  assert.deepEqual(rows[1].config, { provider: 'anthropic', model: 'claude-haiku-4-5' })
+  assert.deepEqual(patchRows([{ id: 'a' }], 'missing')[1].config, { provider: 'azet', model: 'a' })
+})

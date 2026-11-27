@@ -47,14 +47,21 @@ const envLocale = (process.env.LC_ALL || process.env.LANG || '').replace(/[.@].*
 const locale = envLocale && !/^(C|POSIX)$/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale || 'en'
 let language = 'English'
 try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) || language } catch {}
-const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese. There is no web_search tool: to search the web, web_fetch https://www.bing.com/search?format=rss&q=<words> and open the result links you need.`
+const HAS_DESKTOP = (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, 'azet-desktop')))
+const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made by AZET. Always reply in the language the user writes in: any Hangul, even jamo like ㅇㅇ or ㅋㅋ, means Korean. If the message is unclear (typos, a few letters), ask briefly in ${language}. Never answer in Chinese unless the user writes Chinese. There is no web_search tool: to search the web, web_fetch https://html.duckduckgo.com/html/?q=<words> (if it answers 202 or empty, https://www.bing.com/search?format=rss&q=<words>) and open the result links you need. To remember something for later sessions (the user asks you to, or a lasting preference), append one short line to ${path.join(process.env.DSH_HOME || path.join(CFG, 'harness'), 'AGENTS.md')}: it is read at the start of every session.${HAS_DESKTOP ? ' For pages that need a real browser (logins, clicks, scripts), use the azet-desktop CLI: azet-desktop tab create --url <url>, then snapshot, click --element @eN, fill --element @eN --value <text>, goto --url; azet-desktop --help lists the rest.' : ''}`
 
-export function patchRows(list, model = DEFAULT_MODEL) {
+// `--provider anthropic --model claude-haiku-4-5` (as in azet 0.9): another company's model on your own key, which
+// that provider's usual variable holds (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY …). Only then does a request
+// leave AZET AI.
+export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet') {
   const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
-  const pick = rows.some((m) => m.id === model) ? model : rows[0].id
+  const own = provider === 'azet'
+  const pick = !own || rows.some((m) => m.id === model) ? model : rows[0].id
+  const providers = { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } }
+  if (!own) providers[provider] = {}
   return [
-    { id: 'llm-pi-ai', config: { providers: { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } } } },
-    { id: 'agent-default-model', config: { provider: 'azet', model: pick } },
+    { id: 'llm-pi-ai', config: { providers } },
+    { id: 'agent-default-model', config: { provider, model: pick } },
     // one persona for the UI and for `azet -p` (the headless profile ignores the TUI's own persona)
     { id: 'system-prompt', config: { personaPrefix: PERSONA } },
     // the session log, telemetry and DeepSeek's direct endpoints get nothing: every request goes to AZET AI
@@ -72,6 +79,19 @@ export function patchRows(list, model = DEFAULT_MODEL) {
 // Pi azet's permission words → the engine's presets. Pi's default runs commands without asking (full-access).
 const MODES = { 'full-access': 'danger-full-access', guard: 'workspace-write', sandbox: 'workspace-write', 'read-only': 'read-only' }
 const FLAGS = { '--ask': 'guard', '--sandbox': 'sandbox', '--read-only': 'read-only', '--full-access': 'full-access' }
+/** Takes --provider/--model (and their = forms) off the arguments; after `--` everything is prompt text. */
+export function route(args, env = process.env) {
+  const out = { provider: env.AZET_PROVIDER || 'azet', model: env.AZET_MODEL || '', rest: [] }
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') { out.rest.push(...args.slice(i)); break }
+    const m = /^--(provider|model)(?:=(.*))?$/.exec(args[i])
+    if (m) out[m[1]] = m[2] ?? args[++i] ?? ''
+    else out.rest.push(args[i])
+  }
+  if (!out.model && out.provider === 'azet') out.model = DEFAULT_MODEL
+  return out
+}
+
 export function permission(args, env = process.env) {
   let word = env.AZET_PERMISSION || (env.AZET_SANDBOX === '1' ? 'sandbox' : '')
   const rest = args.filter((a) => (FLAGS[a] ? ((word = FLAGS[a]), false) : true))
@@ -103,7 +123,8 @@ export function feedStdin(to, from = process.stdin, waitMs = 1000) {
 }
 
 async function main() {
-  const { rest: args, mode } = permission(process.argv.slice(2))
+  const picked = route(process.argv.slice(2))
+  const { rest: args, mode } = permission(picked.rest)
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
   // answered before any network or setup: AZET Desktop checks it before each chat
   if (['-v', '-V', '--version'].includes(args[0])) { process.stdout.write(`azet ${version}\n`); return }
@@ -118,9 +139,11 @@ async function main() {
   // like Pi azet, the UI starts in full access; /permission or Shift+Tab changes it and the choice is remembered
   const pref = path.join(ui, 'permission.json')
   if (!fs.existsSync(pref)) fs.writeFileSync(pref, JSON.stringify({ permission: 'danger-full-access' }))
-  const patch = path.join(HOME, 'azet.patch.yml')
+  // its own file per route: open sessions hot-reload theirs, so another provider's run must not rewrite it
+  const patch = path.join(HOME, picked.provider === 'azet' ? 'azet.patch.yml' : `azet.${picked.provider.replace(/[^a-z0-9-]/gi, '')}.patch.yml`)
   // JSON is YAML. Rewrite only on change: running sessions hot-reload when the overlay file changes
-  const doc = JSON.stringify(patchRows(await models(key)), null, 1)
+  if (picked.provider !== 'azet' && !picked.model) { process.stderr.write(`azet: --provider ${picked.provider} needs --model <id>\n`); process.exit(2) }
+  const doc = JSON.stringify(patchRows(await models(key), picked.model, picked.provider), null, 1)
   let old = ''; try { old = fs.readFileSync(patch, 'utf8') } catch {}
   if (old !== doc) fs.writeFileSync(patch, doc)
   // ACP (AZET Desktop chats) starts on AZET AI too; its own overlay, as only the acp profile has that row

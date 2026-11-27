@@ -23,6 +23,15 @@ azet --read-only    # or AZET_PERMISSION=read-only: reads and searches only
 
 In the UI, `/permission` or Shift+Tab switches the mode and the choice is remembered.
 
+```sh
+azet --model kimi-k3 -p "..."                                   # another AZET AI model
+ANTHROPIC_API_KEY=... azet --provider anthropic --model claude-haiku-4-5   # your own key, another company
+```
+
+- `~/.config/azet/policy.json` — `{"allow": ["git push origin main"], "deny": ["rm -rf /"]}`, as in azet 0.9. Deny blocks in every mode, and each part of `a && b` is checked.
+- Memory: ask azet to remember something and it goes into `~/.config/azet/harness/AGENTS.md`, read at the start of every session.
+- Web: pages are read with `web_fetch`; searches go through a search page, so no search key is needed. With AZET Desktop installed, the agent drives its browser for pages that need a login or clicks.
+
 The first run needs no key: it takes a free trial credit from AZET AI. Add credit at https://api.azet.io/#credits.
 
 ## How it is built
