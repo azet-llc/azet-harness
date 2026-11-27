@@ -1,0 +1,10 @@
+AZET Harness
+Copyright 2026 AZET LLC
+
+This product includes software developed by others:
+
+- DeepSeek Harness (@deepseek-ai/dsh and its packages), MIT License
+  https://github.com/deepseek-ai/deepseek-harness
+- dsh-TUI (@deepseek-harness-tui/dsh-tui), MIT License, Copyright (c) its contributors
+  https://github.com/ccch1mneyyy/dsh-TUI
+  The AZET terminal UI is a modified build of dsh-TUI; its license file ships inside the build.

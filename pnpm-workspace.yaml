@@ -1,0 +1,6 @@
+packages: []
+onlyBuiltDependencies:
+  - node-pty
+  - koffi
+  - protobufjs
+  - esbuild
