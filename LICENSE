@@ -1,0 +1,23 @@
+AZET Harness — AZET LLC Software License
+
+Copyright (c) 2026 AZET LLC. All rights reserved.
+
+AZET Harness (the azet command, the AZET terminal UI build and the files that come with them, except the
+third-party components listed in NOTICE) is proprietary software of AZET LLC.
+
+AZET LLC grants you a personal or internal-business, non-exclusive, non-transferable, revocable
+license to install and use azet on computers you own or control, under the AZET Terms of Service
+(https://azet.io/terms). You may not copy, modify, decompile, disassemble, reverse engineer,
+redistribute, sublicense, rent or sell azet or any part of it, or use it to build a competing
+product, except where applicable law expressly permits it despite this restriction.
+
+Third-party components (including DeepSeek Harness and dsh-TUI) are licensed
+under their own terms, listed in NOTICE and shipped with the build; nothing here limits
+your rights under those licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. TO THE EXTENT
+PERMITTED BY LAW, AZET LLC IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM
+THE SOFTWARE OR ITS USE.
+
+Versions 0.9.2 and earlier were published under the MIT License; that license continues to apply
+to those copies only.
