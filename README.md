@@ -3,6 +3,10 @@
 `azet` — a terminal coding agent. Type `azet` in any folder and it starts.
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/azet-llc/azet-harness/main/install.sh | sh
+```
+
+```sh
 azet                         # the terminal UI
 azet -p "fix the failing test"   # one task, no UI
 azet --resume                # pick up the last session
