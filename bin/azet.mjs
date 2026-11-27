@@ -91,6 +91,13 @@ function ensureTui(home) {
   fs.writeFileSync(stamp, sum)
 }
 
+// Piped input that starts within a second is passed on whole; otherwise the task runs without it.
+export function feedStdin(to, from = process.stdin, waitMs = 1000) {
+  const quiet = setTimeout(() => { from.pause(); from.destroy(); to.end() }, waitMs)
+  from.once('data', () => clearTimeout(quiet))
+  from.pipe(to)
+}
+
 async function main() {
   const { rest: args, mode } = permission(process.argv.slice(2))
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
@@ -129,7 +136,10 @@ async function main() {
     ? [path.join(ROOT, 'node_modules', '.bin', 'dsh'), ['--profile', 'acp', '--patch', patch, '--patch', acpPatch, ...args.slice(1)]]
     : [process.execPath, [tui, ...argv]]
   // ACP keeps stdout for JSON-RPC frames; its diagnostics go to a log the person can send us
-  const stdio = args[0] === 'acp' ? ['inherit', 'inherit', fs.openSync(path.join(HOME, 'acp.log'), 'a')] : 'inherit'
+  // `azet -p "task"` under a pipe nobody writes to (cron, agent shells) would wait for EOF forever: we feed the pipe
+  const st = fs.fstatSync(0)
+  const feed = once && !process.stdin.isTTY && (st.isFIFO() || st.isSocket()) && args.slice(1).some((a) => a !== '-' && !a.startsWith('-'))
+  const stdio = args[0] === 'acp' ? ['inherit', 'inherit', fs.openSync(path.join(HOME, 'acp.log'), 'a')] : feed ? ['pipe', 'inherit', 'inherit'] : 'inherit'
   const child = spawn(prog, progArgs, {
     stdio,
     env: {
@@ -148,7 +158,12 @@ async function main() {
       AZET_VERSION: version,
     },
   })
-  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {})
+  if (feed) feedStdin(child.stdin)
+  // the terminal already sends Ctrl+C to the whole group; a signal sent to us alone (AZET Desktop closing a chat) is
+  // passed on, or the engine would outlive the launcher
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(s, () => { if (s !== 'SIGINT' || !process.stdin.isTTY) child.kill(s) })
+  }
   child.on('exit', (code, sig) => process.exit(sig ? 1 : code ?? 0))
 }
 
