@@ -64,7 +64,34 @@ export const patchName = (provider, extra = []) => {
   return set.length ? `azet.${set.join('-')}.patch.yml` : 'azet.patch.yml'
 }
 
-export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = []) {
+/**
+ * The person's own files, as in Pi: SYSTEM.md (added after AZET's own instructions), prompts/*.md (each is /name in the
+ * UI) and extensions/*.mjs (engine plugins, loaded at start). They live in ~/.config/azet/harness; prompts written for
+ * azet 0.9 (~/.config/azet/agent/prompts) are read too.
+ */
+export function userFiles(home = HOME, legacyPrompts = path.join(CFG, 'agent', 'prompts')) {
+  const read = (file) => { try { return fs.readFileSync(file, 'utf8').trim() } catch { return '' } }
+  const list = (dir, ext) => { try { return fs.readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => path.join(dir, f)) } catch { return [] } }
+  return {
+    system: read(path.join(home, 'SYSTEM.md')),
+    prompts: [...list(legacyPrompts, '.md'), ...list(path.join(home, 'prompts'), '.md')],
+    extensions: list(path.join(home, 'extensions'), '.mjs'),
+  }
+}
+
+/** Each prompt file becomes a flat skill (<name>.md in the engine's skills folder), which the UI calls as /name. */
+export function linkPrompts(prompts, home = HOME) {
+  const dir = path.join(home, 'skills')
+  for (const file of prompts) {
+    const to = path.join(dir, path.basename(file))
+    try { if (fs.readlinkSync(to) === file) continue } catch {}
+    // a file the person put there themselves is theirs: never replaced
+    if (fs.existsSync(to) && !fs.lstatSync(to).isSymbolicLink()) continue
+    fs.mkdirSync(dir, { recursive: true }); fs.rmSync(to, { force: true }); fs.symlinkSync(file, to)
+  }
+}
+
+export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = [], mine = { system: '', extensions: [] }) {
   const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
   const own = provider === 'azet'
   const pick = !own || rows.some((m) => m.id === model) ? model : rows[0].id
@@ -75,14 +102,14 @@ export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra 
     { id: 'llm-pi-ai', config: { providers } },
     { id: 'agent-default-model', config: { provider, model: pick } },
     // one persona for the UI and for `azet -p` (the headless profile ignores the TUI's own persona)
-    { id: 'system-prompt', config: { personaPrefix: PERSONA } },
+    { id: 'system-prompt', config: { personaPrefix: mine.system ? `${PERSONA}\n\n${mine.system}` : PERSONA } },
     // the session log, telemetry and DeepSeek's direct endpoints get nothing: every request goes to AZET AI
     { id: 'session-log-deepseek', disabled: true },
     { id: 'session-telemetry-otel', disabled: true },
     { id: 'llm-deepseek', disabled: true },
     { id: 'llm-deepseek-account', disabled: true },
     // ~/.config/azet/policy.json allow/deny, as in azet 0.9
-    { insert: [{ id: 'azet-policy', name: path.join(ROOT, 'plugins', 'policy.mjs') }] },
+    { insert: [{ id: 'azet-policy', name: path.join(ROOT, 'plugins', 'policy.mjs') }, { id: 'azet-memory', name: path.join(ROOT, 'plugins', 'memory.mjs') }, { id: 'azet-browser', name: path.join(ROOT, 'plugins', 'browser.mjs') }, ...mine.extensions.map((file) => ({ id: `user-${path.basename(file, '.mjs')}`, name: file }))] },
     // web_search is DeepSeek's paid search (its own key, its servers): off; web_fetch stays
     { id: 'tool-web', config: { search: false, fetch: true, searchTimeoutMs: 60000 } },
   ]
@@ -153,10 +180,12 @@ async function main() {
   if (!fs.existsSync(pref)) fs.writeFileSync(pref, JSON.stringify({ permission: 'danger-full-access' }))
   // its own file per route: open sessions hot-reload theirs, so another provider's run must not rewrite it
   const extra = ownProviders()
+  const own = userFiles()
+  linkPrompts(own.prompts)
   const patch = path.join(HOME, patchName(picked.provider, extra))
   // JSON is YAML. Rewrite only on change: running sessions hot-reload when the overlay file changes
   if (picked.provider !== 'azet' && !picked.model) { process.stderr.write(`azet: --provider ${picked.provider} needs --model <id>\n`); process.exit(2) }
-  const doc = JSON.stringify(patchRows(await models(key), picked.model, picked.provider, extra), null, 1)
+  const doc = JSON.stringify(patchRows(await models(key), picked.model, picked.provider, extra, own), null, 1)
   let old = ''; try { old = fs.readFileSync(patch, 'utf8') } catch {}
   if (old !== doc) fs.writeFileSync(patch, doc)
   // ACP (AZET Desktop chats) starts on AZET AI too; its own overlay, as only the acp profile has that row
@@ -194,7 +223,9 @@ async function main() {
       PATH: BIN_PATH,
       // the TUI only speaks zh/en and defaults to zh: AZET shows English
       DSH_TUI_LANG: process.env.DSH_TUI_LANG || (/^zh/i.test(locale) ? 'zh' : 'en'),
-      DSH_TUI_PERSONA: PERSONA,
+      // the first screen reads in Korean on a Korean system (the TUI's own languages are zh and en)
+      ...(/^ko/i.test(locale) && !process.env.DSH_TUI_LANG ? { AZET_TUI_KO: '1' } : {}),
+      DSH_TUI_PERSONA: own.system ? `${PERSONA}\n\n${own.system}` : PERSONA,
       AZET_VERSION: version,
     },
   })

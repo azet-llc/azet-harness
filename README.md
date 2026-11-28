@@ -31,7 +31,9 @@ ANTHROPIC_API_KEY=... azet --provider anthropic --model claude-haiku-4-5   # you
 Other companies' models, as in Pi: when a key is already in the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `ZAI_API_KEY`, `MOONSHOT_API_KEY`), that company is a tab in `/model` next to AZET AI and you can switch mid-session. A Claude or ChatGPT subscription runs through its own program: `/claude` and `/codex` in the UI.
 
 - `~/.config/azet/policy.json` — `{"allow": ["git push origin main"], "deny": ["rm -rf /"]}`, as in azet 0.9. Deny blocks in every mode, and each part of `a && b` is checked.
-- Memory: ask azet to remember something and it goes into `~/.config/azet/harness/AGENTS.md`, read at the start of every session.
+- Memory: the `memory` tool saves, forgets and searches lasting facts. About you: `~/.config/azet/harness/AGENTS.md` (every folder). About one folder: `AGENTS.local.md` there. Keys and passwords are refused.
+- Your own files, as in Pi, in `~/.config/azet/harness`: `SYSTEM.md` (added to azet's instructions), `prompts/<name>.md` (called as `/name`; prompts written for azet 0.9 are read too), `extensions/*.mjs` (engine plugins, loaded at start).
+- Browser: with AZET Desktop installed, the `browser` tool drives its browser (tabs, snapshot, click, fill …); a saved login is typed from AZET Pass by reference.
 - Web: pages are read with `web_fetch`; searches go through a search page, so no search key is needed. With AZET Desktop installed, the agent drives its browser for pages that need a login or clicks.
 
 The first run needs no key: it takes a free trial credit from AZET AI. Add credit at https://api.azet.io/#credits.

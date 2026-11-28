@@ -29,6 +29,35 @@ test('another provider gets its own route and becomes the default; AZET AI stays
   assert.deepEqual(patchRows([{ id: 'a' }], 'missing')[1].config, { provider: 'azet', model: 'a' })
 })
 
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { userFiles, linkPrompts } from '../bin/azet.mjs'
+
+test("the person's SYSTEM.md, prompts and extensions are read from the harness folder, as in Pi", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'azet-own-'))
+  const legacy = path.join(home, 'legacy-prompts')
+  fs.mkdirSync(path.join(home, 'prompts')); fs.mkdirSync(path.join(home, 'extensions')); fs.mkdirSync(legacy)
+  fs.writeFileSync(path.join(home, 'SYSTEM.md'), 'Answer in one line.\n')
+  fs.writeFileSync(path.join(home, 'prompts', 'ship.md'), 'Ship it')
+  fs.writeFileSync(path.join(legacy, 'old.md'), 'Old prompt')
+  fs.writeFileSync(path.join(home, 'extensions', 'mine.mjs'), 'export const name = "mine"')
+  fs.writeFileSync(path.join(home, 'extensions', 'notes.txt'), 'not a plugin')
+  const own = userFiles(home, legacy)
+  assert.equal(own.system, 'Answer in one line.')
+  assert.deepEqual(own.prompts.map((f) => path.basename(f)), ['old.md', 'ship.md'])
+  assert.deepEqual(own.extensions.map((f) => path.basename(f)), ['mine.mjs'])
+  const rows = patchRows([{ id: 'a' }], 'a', 'azet', [], own)
+  assert.match(rows.find((r) => r.id === 'system-prompt').config.personaPrefix, /Answer in one line\.$/)
+  assert.deepEqual(rows.find((r) => r.insert).insert.map((p) => p.id), ['azet-policy', 'azet-memory', 'azet-browser', 'user-mine'])
+  // a prompt is linked as a flat skill; a file the person already has under that name is left alone
+  fs.mkdirSync(path.join(home, 'skills')); fs.writeFileSync(path.join(home, 'skills', 'old.md'), 'mine')
+  linkPrompts(own.prompts, home)
+  assert.equal(fs.readFileSync(path.join(home, 'skills', 'ship.md'), 'utf8'), 'Ship it')
+  assert.equal(fs.readFileSync(path.join(home, 'skills', 'old.md'), 'utf8'), 'mine')
+  assert.equal(userFiles(path.join(home, 'nothing'), path.join(home, 'nope')).system, '')
+})
+
 import { ownProviders, patchName } from '../bin/azet.mjs'
 
 test('a company whose key is in the environment joins the model list, on an overlay of its own set', () => {
