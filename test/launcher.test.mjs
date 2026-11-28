@@ -28,3 +28,16 @@ test('another provider gets its own route and becomes the default; AZET AI stays
   assert.deepEqual(rows[1].config, { provider: 'anthropic', model: 'claude-haiku-4-5' })
   assert.deepEqual(patchRows([{ id: 'a' }], 'missing')[1].config, { provider: 'azet', model: 'a' })
 })
+
+import { ownProviders, patchName } from '../bin/azet.mjs'
+
+test('a company whose key is in the environment joins the model list, on an overlay of its own set', () => {
+  assert.deepEqual(ownProviders({ GEMINI_API_KEY: 'k', OPENAI_API_KEY: '' }), ['google'])
+  assert.deepEqual(ownProviders({}), [])
+  const rows = patchRows([{ id: 'a' }], 'a', 'azet', ['google', 'openrouter'])
+  assert.deepEqual(Object.keys(rows[0].config.providers), ['azet', 'google', 'openrouter'])
+  assert.deepEqual(rows[1].config, { provider: 'azet', model: 'a' })
+  assert.equal(patchName('azet'), 'azet.patch.yml')
+  assert.equal(patchName('azet', ['openrouter', 'google']), 'azet.google-openrouter.patch.yml')
+  assert.equal(patchName('google', ['google']), 'azet.google.patch.yml')
+})

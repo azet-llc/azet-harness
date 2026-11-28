@@ -53,12 +53,23 @@ const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made b
 
 // `--provider anthropic --model claude-haiku-4-5` (as in azet 0.9): another company's model on your own key, which
 // that provider's usual variable holds (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY …). Only then does a request
-// leave AZET AI.
-export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet') {
+// leave AZET AI: when that provider is asked for here, or picked in /model.
+// Pi's way: a company whose key is already in the environment (its usual variable) is in the model list too, so
+// /model switches to it mid-session. No key, no row: nothing is listed that cannot answer.
+const OWN_KEYS = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GEMINI_API_KEY', xai: 'XAI_API_KEY', openrouter: 'OPENROUTER_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', zai: 'ZAI_API_KEY', moonshotai: 'MOONSHOT_API_KEY' }
+export const ownProviders = (env = process.env) => Object.keys(OWN_KEYS).filter((p) => env[OWN_KEYS[p]])
+/** One overlay file per set of routes: open sessions hot-reload theirs, so a run with other keys must not rewrite it. */
+export const patchName = (provider, extra = []) => {
+  const set = [...new Set([...(provider === 'azet' ? [] : [provider.replace(/[^a-z0-9-]/gi, '')]), ...extra])].sort()
+  return set.length ? `azet.${set.join('-')}.patch.yml` : 'azet.patch.yml'
+}
+
+export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = []) {
   const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
   const own = provider === 'azet'
   const pick = !own || rows.some((m) => m.id === model) ? model : rows[0].id
   const providers = { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } }
+  for (const p of extra) providers[p] = {}
   if (!own) providers[provider] = {}
   return [
     { id: 'llm-pi-ai', config: { providers } },
@@ -141,10 +152,11 @@ async function main() {
   const pref = path.join(ui, 'permission.json')
   if (!fs.existsSync(pref)) fs.writeFileSync(pref, JSON.stringify({ permission: 'danger-full-access' }))
   // its own file per route: open sessions hot-reload theirs, so another provider's run must not rewrite it
-  const patch = path.join(HOME, picked.provider === 'azet' ? 'azet.patch.yml' : `azet.${picked.provider.replace(/[^a-z0-9-]/gi, '')}.patch.yml`)
+  const extra = ownProviders()
+  const patch = path.join(HOME, patchName(picked.provider, extra))
   // JSON is YAML. Rewrite only on change: running sessions hot-reload when the overlay file changes
   if (picked.provider !== 'azet' && !picked.model) { process.stderr.write(`azet: --provider ${picked.provider} needs --model <id>\n`); process.exit(2) }
-  const doc = JSON.stringify(patchRows(await models(key), picked.model, picked.provider), null, 1)
+  const doc = JSON.stringify(patchRows(await models(key), picked.model, picked.provider, extra), null, 1)
   let old = ''; try { old = fs.readFileSync(patch, 'utf8') } catch {}
   if (old !== doc) fs.writeFileSync(patch, doc)
   // ACP (AZET Desktop chats) starts on AZET AI too; its own overlay, as only the acp profile has that row

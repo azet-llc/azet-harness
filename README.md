@@ -28,6 +28,8 @@ azet --model kimi-k3 -p "..."                                   # another AZET A
 ANTHROPIC_API_KEY=... azet --provider anthropic --model claude-haiku-4-5   # your own key, another company
 ```
 
+Other companies' models, as in Pi: when a key is already in the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `ZAI_API_KEY`, `MOONSHOT_API_KEY`), that company is a tab in `/model` next to AZET AI and you can switch mid-session. A Claude or ChatGPT subscription runs through its own program: `/claude` and `/codex` in the UI.
+
 - `~/.config/azet/policy.json` — `{"allow": ["git push origin main"], "deny": ["rm -rf /"]}`, as in azet 0.9. Deny blocks in every mode, and each part of `a && b` is checked.
 - Memory: ask azet to remember something and it goes into `~/.config/azet/harness/AGENTS.md`, read at the start of every session.
 - Web: pages are read with `web_fetch`; searches go through a search page, so no search key is needed. With AZET Desktop installed, the agent drives its browser for pages that need a login or clicks.
@@ -48,7 +50,7 @@ azet (bin/azet.mjs)          launcher: key, model catalog, profile overlay
 - **Terminal UI**: an AZET build of [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI). It can also run the Codex and Claude Code kernels (`/codex`, `/claude`).
 - **Models**: the live AZET AI catalog (DeepSeek, Qwen, GLM, Kimi, AZET's own) is written into a profile overlay on every start; offline, the last copy is used.
 - **AZET Desktop**: `azet acp` serves its chats, on AZET AI. Diagnostics go to `~/.config/azet/harness/acp.log`.
-- **Privacy**: every model request goes to AZET AI only. The DeepSeek session-log upload, the telemetry exporter and DeepSeek's own API and account connections are switched off. Everything lives in `~/.config/azet/harness`; nothing is written to `~/.dsh` or `~/.dsh-tui`.
+- **Privacy**: model requests go to AZET AI, unless you pick a model of a company whose key you set, or the `/claude` or `/codex` kernel: those go to that company on your own account. The DeepSeek session-log upload, the telemetry exporter and DeepSeek's own API and account connections are switched off. Everything lives in `~/.config/azet/harness`; nothing is written to `~/.dsh` or `~/.dsh-tui`.
 
 This repository publishes the launcher and the structure. The AZET terminal UI build ships as a download with each release.
 
