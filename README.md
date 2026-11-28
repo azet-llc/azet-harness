@@ -41,7 +41,7 @@ azet (bin/azet.mjs)          launcher: key, model catalog, profile overlay
   └─ AZET terminal UI         our build of dsh-TUI (MIT), AZET wordmark, no first-run wizard
        └─ DeepSeek Harness    agent engine (MIT): plugin composition, tools, sandbox,
                               compaction, durable sessions, sub-agents, MCP
-            └─ AZET AI API    OpenAI-compatible endpoint, default model deepseek-v4.1-flash
+            └─ AZET AI API    OpenAI-compatible endpoint, default model "azet" (AZET AI picks the model underneath)
 ```
 
 - **Engine**: [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), pinned to a validated release (`0.2.1-rc.5`).

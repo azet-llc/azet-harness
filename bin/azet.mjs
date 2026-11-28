@@ -10,7 +10,8 @@ import path from 'node:path'
 const API = (process.env.AZET_API_BASE || 'https://api.azet.io').replace(/\/$/, '')
 const CFG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'azet')
 const HOME = path.join(CFG, 'harness')
-const DEFAULT_MODEL = process.env.AZET_MODEL || 'deepseek-v4.1-flash'
+// "azet" = AZET AI under our own name: api.azet.io picks the model underneath (owner 11-28)
+const DEFAULT_MODEL = process.env.AZET_MODEL || 'azet'
 fs.mkdirSync(HOME, { recursive: true, mode: 0o700 })
 
 async function apiKey() {
