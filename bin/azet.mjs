@@ -271,10 +271,26 @@ async function main() {
   if (feed) feedStdin(child.stdin)
   // the terminal already sends Ctrl+C to the whole group; a signal sent to us alone (AZET Desktop closing a chat) is
   // passed on, or the engine would outlive the launcher
+  // A closed terminal hangs up the whole group, but the launcher below takes the first signal as "the engine is
+  // cleaning up" and the engine can sit on the dead tty forever (100% CPU for hours, mac-duty 12-01). So after a
+  // grace longer than the engine's own 7 s backstop we kill whatever is left of our process group — only a group we
+  // lead, never the group of a script that ran us.
+  let ending = false, lead = false
+  const others = () => (spawnSync('pgrep', ['-g', String(process.pid)], { encoding: 'utf8' }).stdout || '').split('\n').filter((p) => p && p !== String(process.pid))
+  const sweep = () => { restoreTty(); if (lead) try { process.kill(-process.pid, 'SIGKILL') } catch {} else child.kill('SIGKILL'); process.exit(1) }
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(s, () => { if (s !== 'SIGINT' || !process.stdin.isTTY) child.kill(s) })
+    process.on(s, () => {
+      if (s === 'SIGINT' && process.stdin.isTTY) return
+      if (s === 'SIGHUP') tty = '' // the terminal is gone, nothing to restore
+      child.kill(s)
+      if (ending) return
+      ending = true
+      lead = process.platform !== 'win32' && spawnSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).stdout?.trim() === String(process.pid)
+      setTimeout(sweep, 8000)
+    })
   }
-  child.on('exit', (code, sig) => process.exit(sig ? 1 : code ?? 0))
+  // after a signal, wait for the rest of the group (an engine orphaned by a launcher that already died) or the sweep
+  child.on('exit', (code, sig) => { if (ending && lead && others().length) return; process.exit(sig ? 1 : code ?? 0) })
 }
 
 if (process.argv[1] && import.meta.url === `file://${fs.realpathSync(process.argv[1])}`) main()
