@@ -261,8 +261,6 @@ async function main() {
       PATH: BIN_PATH,
       // the TUI only speaks zh/en and defaults to zh: AZET shows English
       DSH_TUI_LANG: process.env.DSH_TUI_LANG || (/^zh/i.test(locale) ? 'zh' : 'en'),
-      // the first screen reads in Korean on a Korean system (the TUI's own languages are zh and en)
-      ...(/^ko/i.test(locale) && !process.env.DSH_TUI_LANG ? { AZET_TUI_KO: '1' } : {}),
       DSH_TUI_PERSONA: own.system ? `${PERSONA}\n\n${own.system}` : PERSONA,
       AZET_VERSION: version,
     },
