@@ -58,6 +58,20 @@ const PERSONA = process.env.AZET_PERSONA || `You are AZET, a coding agent made b
 // /model switches to it mid-session. No key, no row: nothing is listed that cannot answer.
 const OWN_KEYS = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GEMINI_API_KEY', xai: 'XAI_API_KEY', openrouter: 'OPENROUTER_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', zai: 'ZAI_API_KEY', moonshotai: 'MOONSHOT_API_KEY' }
 export const ownProviders = (env = process.env) => Object.keys(OWN_KEYS).filter((p) => env[OWN_KEYS[p]])
+/** Keys the person keeps in their vault file (tkt's ~/.secrets/master.env, fed by AZET Pass; AZET_KEYS_FILE names another)
+ * count as theirs too: without this Claude, GPT and Gemini were missing from /model on a machine whose keys are in the
+ * vault, and the list began with deepseek. Read into this process only, never printed. (`tkt get` took 7 s a key.) */
+export function vaultKeys(env = process.env, file = env.AZET_KEYS_FILE || path.join(os.homedir(), '.secrets', 'master.env')) {
+  if (env.AZET_NO_VAULT) return
+  let text = ''; try { text = fs.readFileSync(file, 'utf8') } catch { return }
+  const want = new Set(Object.values(OWN_KEYS).filter((k) => !env[k]))
+  for (const line of text.split('\n')) {
+    const m = /^(?:export\s+)?([A-Z0-9_]+)=(.*)$/.exec(line.trim())
+    if (!m || !want.has(m[1])) continue
+    const v = m[2].replace(/^(['"])(.*)\1$/, '$2')
+    if (v && !/\s/.test(v)) env[m[1]] = v
+  }
+}
 /** One overlay file per set of routes: open sessions hot-reload theirs, so a run with other keys must not rewrite it. */
 export const patchName = (provider, extra = []) => {
   const set = [...new Set([...(provider === 'azet' ? [] : [provider.replace(/[^a-z0-9-]/gi, '')]), ...extra])].sort()
@@ -92,7 +106,9 @@ export function linkPrompts(prompts, home = HOME) {
 }
 
 export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = [], mine = { system: '', extensions: [] }) {
-  const rows = list.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
+  // our own names first (azet, azet/…), then the catalog's order
+  const ours = (m) => /^azet(\/|$)/.test(m.id)
+  const rows = [...list.filter(ours), ...list.filter((m) => !ours(m))].map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
   const own = provider === 'azet'
   const pick = !own || rows.some((m) => m.id === model) ? model : rows[0].id
   const providers = { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } }
@@ -179,6 +195,7 @@ async function main() {
   const pref = path.join(ui, 'permission.json')
   if (!fs.existsSync(pref)) fs.writeFileSync(pref, JSON.stringify({ permission: 'danger-full-access' }))
   // its own file per route: open sessions hot-reload theirs, so another provider's run must not rewrite it
+  vaultKeys()
   const extra = ownProviders()
   const own = userFiles()
   linkPrompts(own.prompts)

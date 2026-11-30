@@ -58,7 +58,7 @@ test("the person's SYSTEM.md, prompts and extensions are read from the harness f
   assert.equal(userFiles(path.join(home, 'nothing'), path.join(home, 'nope')).system, '')
 })
 
-import { ownProviders, patchName } from '../bin/azet.mjs'
+import { ownProviders, patchName, vaultKeys } from '../bin/azet.mjs'
 
 test('a company whose key is in the environment joins the model list, on an overlay of its own set', () => {
   assert.deepEqual(ownProviders({ GEMINI_API_KEY: 'k', OPENAI_API_KEY: '' }), ['google'])
@@ -69,4 +69,18 @@ test('a company whose key is in the environment joins the model list, on an over
   assert.equal(patchName('azet'), 'azet.patch.yml')
   assert.equal(patchName('azet', ['openrouter', 'google']), 'azet.google-openrouter.patch.yml')
   assert.equal(patchName('google', ['google']), 'azet.google.patch.yml')
+})
+
+test('keys in the vault file join the environment (never over one already set); our own models lead the list', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'azet-keys-')), 'k.env')
+  fs.writeFileSync(file, '# c\nANTHROPIC_API_KEY="abc"\nOPENAI_API_KEY=x\nexport GEMINI_API_KEY=g=1\nPATH=/bad\nXAI_API_KEY=\n')
+  const env = { OPENAI_API_KEY: 'mine' }
+  vaultKeys(env, file)
+  assert.deepEqual(env, { OPENAI_API_KEY: 'mine', ANTHROPIC_API_KEY: 'abc', GEMINI_API_KEY: 'g=1' })
+  assert.deepEqual(ownProviders(env), ['anthropic', 'openai', 'google'])
+  const none = {}
+  vaultKeys(none, path.join(file, 'missing'))
+  assert.deepEqual(none, {})
+  const rows = patchRows([{ id: 'deepseek-v4' }, { id: 'azet' }, { id: 'glm-5' }, { id: 'azet/nunchi-1' }], 'azet')
+  assert.deepEqual(rows[0].config.providers.azet.models.map((m) => m.id), ['azet', 'azet/nunchi-1', 'deepseek-v4', 'glm-5'])
 })

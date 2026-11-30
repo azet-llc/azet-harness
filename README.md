@@ -28,7 +28,7 @@ azet --model kimi-k3 -p "..."                                   # another AZET A
 ANTHROPIC_API_KEY=... azet --provider anthropic --model claude-haiku-4-5   # your own key, another company
 ```
 
-Other companies' models, as in Pi: when a key is already in the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `ZAI_API_KEY`, `MOONSHOT_API_KEY`), that company is a tab in `/model` next to AZET AI and you can switch mid-session. A Claude or ChatGPT subscription runs through its own program: `/claude` and `/codex` in the UI.
+Other companies' models, as in Pi: when a key is already in the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `ZAI_API_KEY`, `MOONSHOT_API_KEY`), that company is a tab in `/model` next to AZET AI and you can switch mid-session. A Claude or ChatGPT subscription runs through its own program: `/claude` and `/codex` in the UI. Keys kept in the vault file (`~/.secrets/master.env`, or the file `AZET_KEYS_FILE` names) count too; `AZET_NO_VAULT=1` turns that off.
 
 - `~/.config/azet/policy.json` — `{"allow": ["git push origin main"], "deny": ["rm -rf /"]}`, as in azet 0.9. Deny blocks in every mode, and each part of `a && b` is checked.
 - Memory: the `memory` tool saves, forgets and searches lasting facts. About you: `~/.config/azet/harness/AGENTS.md` (every folder). About one folder: `AGENTS.local.md` there. Keys and passwords are refused.
