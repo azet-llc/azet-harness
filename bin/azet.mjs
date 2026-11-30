@@ -256,6 +256,9 @@ async function main() {
       DSH_TELEMETRY_DISABLED: '1',
       // a flag or AZET_PERMISSION pins the mode; `azet -p` has nobody to ask, so it runs in full access like Pi's
       ...(mode || once ? { DSH_PERMISSION_MODE: mode || 'danger-full-access' } : {}),
+      // the Claude kernel starts in full access like the AZET kernel, unless this run asked for a narrower mode
+      // shortcut: the override also beats a /permission pick remembered for Claude, honour the pick in the TUI if that is missed
+      ...(!mode || mode === 'danger-full-access' ? { DSH_TUI_CLAUDE_PERMISSION_MODE: process.env.DSH_TUI_CLAUDE_PERMISSION_MODE || 'bypassPermissions' } : {}),
       AZET_TUI_DATA_DIR: ui,
       // our pinned engine first, not whatever `dsh` is on PATH
       PATH: BIN_PATH,
