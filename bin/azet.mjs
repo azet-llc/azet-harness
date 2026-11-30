@@ -105,10 +105,14 @@ export function linkPrompts(prompts, home = HOME) {
   }
 }
 
-export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = [], mine = { system: '', extensions: [] }) {
+export function patchRows(list, model = DEFAULT_MODEL, provider = 'azet', extra = [], mine = { system: '', extensions: [] }, all = !!process.env.AZET_ALL_MODELS) {
   // our own names first (azet, azet/…), then the catalog's order
   const ours = (m) => /^azet(\/|$)/.test(m.id)
-  const rows = [...list.filter(ours), ...list.filter((m) => !ours(m))].map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
+  // AZET AI is the subscription under our own name: /model lists our models only (the catalog's other names, which
+  // api.azet.io picks between underneath, read as a wall of deepseek/glm/qwen; owner 12-01). AZET_ALL_MODELS=1 lists all;
+  // a model asked for by name (--model) is always listed.
+  const shown = all || !list.some(ours) ? [...list.filter(ours), ...list.filter((m) => !ours(m))] : list.filter((m) => ours(m) || (provider === 'azet' && m.id === model))
+  const rows = shown.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxTokens: m.maxTokens, input: m.input }))
   const own = provider === 'azet'
   const pick = !own || rows.some((m) => m.id === model) ? model : rows[0].id
   const providers = { azet: { displayName: 'AZET AI', api: 'openai-completions', baseURL: `${API}/v1`, apiKeyEnv: 'AZET_API_KEY', models: rows } }

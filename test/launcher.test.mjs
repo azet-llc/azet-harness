@@ -82,5 +82,8 @@ test('keys in the vault file join the environment (never over one already set); 
   vaultKeys(none, path.join(file, 'missing'))
   assert.deepEqual(none, {})
   const rows = patchRows([{ id: 'deepseek-v4' }, { id: 'azet' }, { id: 'glm-5' }, { id: 'azet/nunchi-1' }], 'azet')
-  assert.deepEqual(rows[0].config.providers.azet.models.map((m) => m.id), ['azet', 'azet/nunchi-1', 'deepseek-v4', 'glm-5'])
+  assert.deepEqual(rows[0].config.providers.azet.models.map((m) => m.id), ['azet', 'azet/nunchi-1'])
+  const cat = [{ id: 'deepseek-v4' }, { id: 'azet' }, { id: 'glm-5' }, { id: 'azet/nunchi-1' }]
+  assert.deepEqual(patchRows(cat, 'glm-5')[0].config.providers.azet.models.map((m) => m.id), ['azet', 'glm-5', 'azet/nunchi-1'])
+  assert.deepEqual(patchRows(cat, 'azet', 'azet', [], undefined, true)[0].config.providers.azet.models.map((m) => m.id), ['azet', 'azet/nunchi-1', 'deepseek-v4', 'glm-5'])
 })
