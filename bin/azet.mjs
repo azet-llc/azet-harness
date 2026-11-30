@@ -45,7 +45,14 @@ async function models(key) {
 
 // C/POSIX (GUI apps such as AZET Desktop start agents with LC_CTYPE=C.UTF-8) names no language: use the system's
 const envLocale = (process.env.LC_ALL || process.env.LANG || '').replace(/[.@].*$/, '').replace('_', '-')
-const locale = envLocale && !/^(C|POSIX)$/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale || 'en'
+// An AZET Desktop pane is given en_US whatever the Mac speaks (12-01: the owner's Korean Mac read English there): the
+// system's first language wins in a pane.
+const macLanguage = () => {
+  if (process.platform !== 'darwin' || !process.env.AZET_DESKTOP_PANE_KEY) return ''
+  const r = spawnSync('defaults', ['read', '-g', 'AppleLanguages'], { encoding: 'utf8', timeout: 2000 })
+  return /"?([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"?/.exec(String(r.stdout || '').replace(/^\s*\(/, ''))?.[1] || ''
+}
+const locale = macLanguage() || (envLocale && !/^(C|POSIX)$/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale || 'en')
 let language = 'English'
 try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) || language } catch {}
 const HAS_DESKTOP = (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, 'azet-desktop')))
@@ -230,6 +237,16 @@ async function main() {
   const st = fs.fstatSync(0)
   const feed = once && !process.stdin.isTTY && (st.isFIFO() || st.isSocket()) && args.slice(1).some((a) => a !== '-' && !a.startsWith('-'))
   const stdio = args[0] === 'acp' ? ['inherit', 'inherit', fs.openSync(path.join(HOME, 'acp.log'), 'a')] : feed ? ['pipe', 'inherit', 'inherit'] : 'inherit'
+  // The UI turns mouse reports on; whenever it is not reading in raw mode (start, a kernel switch, exit) the terminal
+  // echoed them as text ("^[[<35;18;19M" at the top of the screen). With echo off for the whole run nothing can be
+  // echoed; the terminal gets its own settings back when we leave.
+  let tty = ''
+  if (stdio === 'inherit' && process.stdin.isTTY && process.platform !== 'win32') {
+    const g = spawnSync('stty', ['-g'], { stdio: ['inherit', 'pipe', 'ignore'], encoding: 'utf8' })
+    if (g.status === 0 && g.stdout.trim()) { tty = g.stdout.trim(); spawnSync('stty', ['-echo'], { stdio: ['inherit', 'ignore', 'ignore'] }) }
+  }
+  const restoreTty = () => { if (tty) { spawnSync('stty', [tty], { stdio: ['inherit', 'ignore', 'ignore'] }); process.stdout.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l'); tty = '' } }
+  process.on('exit', restoreTty)
   const child = spawn(prog, progArgs, {
     stdio,
     env: {
